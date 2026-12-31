@@ -222,3 +222,10 @@ def test_split_subtitle_punctuation():
 
     # check fragment timing
     assert s[2].end == sub.end
+
+@pytest.mark.parametrize("sentence,expected", [
+    ("Supercalifragilistic is long", ["Supercalifragilistic", "is long"]),
+    ("자유소프트웨어는가격이아니라", ["자유소프트웨어는가격이아니라"]),
+])
+def test_split_greedy_never_returns_empty_chunks(sentence, expected):
+    assert split_greedy(sentence, 10) == expected

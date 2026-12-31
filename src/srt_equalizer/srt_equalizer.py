@@ -180,7 +180,7 @@ def split_greedy(sentence: str, target_chars: int) -> List[srt.Subtitle]:
     current_chunk = ''
     words = sentence.split()
     for word in words:
-        if len(current_chunk) + len(word) + 1 > target_chars:
+        if current_chunk and len(current_chunk) + len(word) + 1 > target_chars:
             text_chunks.append(current_chunk.strip())
             current_chunk = word + ' '
         else:
