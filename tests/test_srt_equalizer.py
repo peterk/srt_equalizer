@@ -131,6 +131,41 @@ def test_split_subtitle_punctuation_keeps_latin_quotes_with_punctuation(content,
         )
 
 
+@pytest.mark.parametrize("method", ["greedy", "halving", "punctuation"])
+@pytest.mark.parametrize("content,expected", [
+    ("今天下雨，明天放晴。", ["今天下雨，", "明天放晴。"]),
+    ("本当?今日は晴れ。", ["本当?", "今日は晴れ。"]),
+    ("「雨だ！」明日は晴れ。", ["「雨だ！」", "明日は晴れ。"]),
+    ("今日は晴れ「やった！」", ["今日は晴れ", "「やった！」"]),
+    ("今天下雨了！？晴天。", ["今天下雨", "了！？晴天。"]),
+    ("あいうえおは\u3099なな。", ["あいうえお", "は\u3099なな。"]),
+    ("値段1,000円", ["値段", "1,000円"]),
+    ("今日の本《星》です", ["今日の本", "《星》です"]),
+    ("最新ソフトウェアです", ["最新ソフト", "ウェアです"]),
+])
+def test_split_unspaced_subtitles(content, expected, method):
+    sub = srt.Subtitle(index=1, start=datetime.timedelta(seconds=1),
+                       end=datetime.timedelta(seconds=8), content=content)
+
+    parts = split_subtitle(sub, 6, method=method)
+
+    assert [part.content for part in parts] == expected
+    assert parts[0].start == sub.start
+    assert parts[0].end == parts[1].start
+    assert parts[1].end == sub.end
+
+
+@pytest.mark.parametrize("content,limit,expected", [
+    ("風が吹いている", 6, ["風が吹い", "ている"]),
+    ("約1,000円", 5, ["約", "1,000", "円"]),
+])
+def test_halving_balances_unspaced_subtitles(content, limit, expected):
+    sub = srt.Subtitle(index=1, start=datetime.timedelta(),
+                       end=datetime.timedelta(seconds=7), content=content)
+    parts = split_subtitle(sub, limit, method="halving")
+    assert [part.content for part in parts] == expected
+
+
 def test_split_subtitle_halving():
     """Test split subtitle."""
     sub = srt.Subtitle(

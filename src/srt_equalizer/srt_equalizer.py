@@ -1,5 +1,6 @@
 import re
 import os
+import unicodedata
 from datetime import timedelta
 from typing import List
 
@@ -59,6 +60,10 @@ def split_subtitle(sub: srt.Subtitle, target_chars: int = 42, start_from_index: 
     time span. If not, return the subtitle as is. The time code is adjusted proportionally
     to the length of the subtitle.
 
+    For Chinese or Japanese subtitles without any whitespace, all methods prefer
+    punctuation and otherwise split at character boundaries. Halving also tries
+    to balance the chunks without adding subtitles.
+
     Args:
         sub: A srt.Subtitle object.
         target_chars: The max number of characters for a subtitle line.
@@ -73,6 +78,17 @@ def split_subtitle(sub: srt.Subtitle, target_chars: int = 42, start_from_index: 
         # keep this item as is, only adjust the start index if necessary.
         sub.index = start_from_index + 1
         return [sub]
+
+    elif (target_chars > 0 and not re.search(r'\s', sub.content)
+          and re.search(r'[\u3041-\u3096\u30A1-\u30FA\u3400-\u9FFF]', sub.content)):
+        assert method in {'greedy', 'halving', 'punctuation'}
+        text_chunks = _split_unspaced_cjk(sub.content, target_chars)
+        if method == "halving":
+            # Try the average length rounded up without creating extra subtitles.
+            size = (len(sub.content) + len(text_chunks) - 1) // len(text_chunks)
+            balanced = _split_unspaced_cjk(sub.content, size, force=False)
+            if len(balanced) == len(text_chunks):
+                text_chunks = balanced
 
     elif method == "greedy":
         text_chunks = split_greedy(sub.content, target_chars)
@@ -129,6 +145,31 @@ def equalize_srt_file(srt_path: str, output_srt_path: str, target_chars: int, me
 
     # Write the result to a new file
     write_srt(filepath=output_srt_path, subs=adjusted_subs)
+
+
+def _split_unspaced_cjk(sentence: str, target_chars: int, *, force: bool = True) -> List[str]:
+    """Prefer punctuation, then a character boundary, without inserting spaces."""
+    closing = '、。，！？；：…」』”’）】》〉.,!?)]'
+    chunks = []
+    start = boundary = punctuation = 0
+    for i in range(1, len(sentence)):
+        if (sentence[i] not in closing and sentence[i] not in 'ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ々'
+                and sentence[i - 1] not in '「『“‘（【《〈(['
+                and not sentence[i - 1:i + 1].isascii()
+                and not unicodedata.category(sentence[i]).startswith('M')):
+            boundary = i
+            if sentence[i - 1] in closing:
+                punctuation = i
+        if i - start == target_chars:
+            end = punctuation if punctuation > start else boundary
+            if end <= start:  # No suitable break within the limit.
+                if not force:  # Balancing must not split a word that already fits.
+                    return []
+                end = i
+            chunks.append(sentence[start:end])
+            start = end
+    chunks.append(sentence[start:])
+    return chunks
 
 
 def split_greedy(sentence: str, target_chars: int) -> List[srt.Subtitle]:
