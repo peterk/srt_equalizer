@@ -68,6 +68,8 @@ An alternative splitting algorithm is `halving` which will split longer lines mo
 
 Another alternative is the `punctuation` algorithm that takes punctuation (commas, periods, etc.) into account. 
 
+Subtitles written mostly in Chinese or Japanese, which do not use spaces between words, are split at punctuation, spaces or between characters, without splitting inside katakana words, Latin words or numbers. `greedy` and `punctuation` fill each line, while `halving` uses as few lines as possible and balances their lengths.
+
 ```python
 
 from srt_equalizer import srt_equalizer

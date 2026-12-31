@@ -131,6 +131,42 @@ def test_split_subtitle_punctuation_keeps_latin_quotes_with_punctuation(content,
         )
 
 
+@pytest.mark.parametrize("method", ["greedy", "halving", "punctuation"])
+@pytest.mark.parametrize("content,expected", [
+    ("今天下雨，明天放晴。", ["今天下雨，", "明天放晴。"]),
+    ("本当?今日は晴れ。", ["本当?", "今日は晴れ。"]),
+    ("「雨だ！」明日は晴れ。", ["「雨だ！」", "明日は晴れ。"]),
+    ("今日は晴れ「やった！」", ["今日は晴れ", "「やった！」"]),
+    ("今天下雨了！？晴天。", ["今天下雨", "了！？晴天。"]),
+    ("あいうえおは\u3099なな。", ["あいうえお", "は\u3099なな。"]),
+    ("値段1,000円", ["値段", "1,000円"]),
+    ("今日の本《星》です", ["今日の本", "《星》です"]),
+    ("最新ソフトウェアです", ["最新", "ソフトウェア", "です"]),
+])
+def test_split_unspaced_subtitles(content, expected, method):
+    sub = srt.Subtitle(index=1, start=datetime.timedelta(seconds=1),
+                       end=datetime.timedelta(seconds=8), content=content)
+
+    parts = split_subtitle(sub, 6, method=method)
+
+    assert [part.content for part in parts] == expected
+    assert parts[0].start == sub.start
+    assert all(a.end == b.start for a, b in zip(parts, parts[1:]))
+    assert parts[-1].end == sub.end
+
+
+@pytest.mark.parametrize("content,limit,expected", [
+    ("風が吹いている", 6, ["風が吹い", "ている"]),
+    ("あいうえおかきくけこさしすせそ", 6, ["あいうえお", "かきくけこ", "さしすせそ"]),
+    ("約1,000円", 5, ["約", "1,000", "円"]),
+])
+def test_halving_balances_cjk_subtitles(content, limit, expected):
+    sub = srt.Subtitle(index=1, start=datetime.timedelta(),
+                       end=datetime.timedelta(seconds=7), content=content)
+    parts = split_subtitle(sub, limit, method="halving")
+    assert [part.content for part in parts] == expected
+
+
 def test_split_subtitle_halving():
     """Test split subtitle."""
     sub = srt.Subtitle(
@@ -187,3 +223,78 @@ def test_split_subtitle_punctuation():
 
     # check fragment timing
     assert s[2].end == sub.end
+
+@pytest.mark.parametrize("sentence,expected", [
+    ("Supercalifragilistic is long", ["Supercalifragilistic", "is long"]),
+    ("자유소프트웨어는가격이아니라", ["자유소프트웨어는가격이아니라"]),
+])
+def test_split_greedy_never_returns_empty_chunks(sentence, expected):
+    assert split_greedy(sentence, 10) == expected
+
+
+# Examples from issue #25 (CC-BY-SA-4.0, Ada & Zangemann).
+JA_PARAGRAPH = (
+    "フリーソフトウェアとは、ソフトウェアと共に得られる権利のことであり、価格のことではありません。"
+    "同様に、フリーカルチャーライセンスで書籍を出版しても、その書籍や電子書籍を無償で入手する権利が"
+    "あるわけではありません。それは、先ほど説明した権利を得られることを意味し、それによって社会が"
+    "この書籍からさらに恩恵を受けられるようになります。そしてあらゆる文化的作品もそうあるべきだと"
+    "考えています。")
+ZH_PARAGRAPH = (
+    "自由软件关乎的是你在使用软件时获得的自由，而不是价格。同样地，以自由文化许可证出版一本书，"
+    "并不代表你就有权免费获得这本书的纸质版或电子版。它意味着你获得了前面所述的那些权利——"
+    "这些权利能让社会从这本书中获得更多益处，就像所有文化作品应当做到的那样。")
+
+
+@pytest.mark.parametrize("text", [JA_PARAGRAPH, ZH_PARAGRAPH])
+@pytest.mark.parametrize("limit", [12, 16, 20, 42])
+def test_split_cjk_paragraphs(text, limit):
+    greedy = split_cjk(text, limit, "greedy")
+    halving = split_cjk(text, limit, "halving")
+
+    for chunks in (greedy, halving):
+        assert "".join(chunks) == text
+        assert all(0 < len(chunk) <= limit for chunk in chunks)
+    # Balancing never needs more subtitles than filling each one up.
+    assert len(halving) <= len(greedy)
+
+
+@pytest.mark.parametrize("text", [JA_PARAGRAPH, ZH_PARAGRAPH])
+def test_split_cjk_avoids_short_chunks_after_punctuation(text):
+    chunks = split_cjk(text, 20, "greedy")
+    assert all(len(chunk) >= 10 for chunk in chunks[:-1])
+
+
+@pytest.mark.parametrize("method", ["greedy", "halving", "punctuation"])
+@pytest.mark.parametrize("content,limit,expected", [
+    # Line breaks between CJK characters are dropped.
+    ("今天下雨，\n明天放晴。", 6, ["今天下雨，", "明天放晴。"]),
+    ("今天下雨，\r\n明天放晴。今天下雨，", 12, ["今天下雨，明天放晴。", "今天下雨，"]),
+    # Spaces around Latin words are break points.
+    ("我们使用 Linux 系统。", 10, {"greedy": ["我们使用 Linux", "系统。"],
+                                 "punctuation": ["我们使用 Linux", "系统。"],
+                                 "halving": ["我们使用", "Linux 系统。"]}),
+    ("Linux\nを使います。", 8, ["Linux", "を使います。"]),
+    # An ideographic space separates phrases.
+    ("今日は晴れ\u3000明日は雨です", 6, ["今日は晴れ", "明日は雨です"]),
+    # Rare Han characters outside the basic block.
+    ("\U00020000" * 8, 4, ["\U00020000" * 4, "\U00020000" * 4]),
+])
+def test_split_cjk_subtitles_with_whitespace(content, limit, expected, method):
+    sub = srt.Subtitle(index=1, start=datetime.timedelta(),
+                       end=datetime.timedelta(seconds=4), content=content)
+    if isinstance(expected, dict):
+        expected = expected[method]
+    assert [part.content for part in split_subtitle(sub, limit, method=method)] == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("今天下雨了", True),
+    ("我们使用 Linux 系统", True),
+    ("Linux を使います", True),
+    ("I met 王 yesterday at the park", False),
+    ("Plain English text", False),
+    ("자유소프트웨어", False),
+    ("1,000", False),
+])
+def test_is_mostly_cjk(text, expected):
+    assert is_mostly_cjk(text) == expected
