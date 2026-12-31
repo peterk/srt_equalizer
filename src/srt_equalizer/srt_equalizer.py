@@ -71,7 +71,7 @@ def split_subtitle(sub: srt.Subtitle, target_chars: int = 42, start_from_index: 
 
     if len(sub.content) <= target_chars:
         # keep this item as is, only adjust the start index if necessary.
-        sub.index = start_from_index + 1
+        sub.index = start_from_index
         return [sub]
 
     elif method == "greedy":
@@ -117,14 +117,14 @@ def equalize_srt_file(srt_path: str, output_srt_path: str, target_chars: int, me
     subs = load_srt(srt_path)
 
     adjusted_subs = []
-    last_index = 0
+    next_index = 1
 
     # Limit each subtitle to a maximum character length, splitting into
     # multiple subtitle items if necessary.
     for sub in subs:
         new_subs = split_subtitle(
-            sub=sub, target_chars=target_chars, start_from_index=last_index, method=method)
-        last_index = new_subs[-1].index
+            sub=sub, target_chars=target_chars, start_from_index=next_index, method=method)
+        next_index = new_subs[-1].index + 1
         adjusted_subs.extend(new_subs)
 
     # Write the result to a new file
