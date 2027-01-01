@@ -153,6 +153,11 @@ def split_greedy(sentence: str, target_chars: int) -> List[srt.Subtitle]:
 def split_at_half(sentence, target_chars):
     """Try to split subtitles into similar line lengths takign commas into account."""
 
+    if len(sentence) <= target_chars:
+        return [sentence]
+
+    # Treat a run of whitespace as one break, including existing subtitle line breaks.
+    sentence = ' '.join(sentence.split())
     if len(sentence) <= target_chars or ' ' not in sentence:
         return [sentence]
 
