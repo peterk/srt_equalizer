@@ -168,6 +168,12 @@ def test_whisper_result_to_srt():
     assert subs[0].end == datetime.timedelta(seconds=10, microseconds=789000)
 
 
+def test_punctuation_counts_the_space_between_chunks():
+    assert split_by_punctuation("Hi! you", 6) == ["Hi!", "you"]
+    assert split_by_punctuation("Hi! you go", 7) == ["Hi!", "you go"]
+    assert split_by_punctuation("Hi! yes. OK", 8) == ["Hi! yes.", "OK"]
+
+
 def test_split_subtitle_punctuation():
     """Test split subtitle."""
     sub = srt.Subtitle(

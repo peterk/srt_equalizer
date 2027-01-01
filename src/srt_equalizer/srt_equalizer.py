@@ -202,7 +202,7 @@ def split_by_punctuation(sentence: str, target_chars: int) -> List[str]:
             if re.fullmatch(r'[.,!?]+[\'""\u201C\u201D\u2018\u2019\u201E\u201A\u00AB\u00BB\u2039\u203A]*', chunk):
                 # add punctuation to the last chunk
                 chunk = normalized_chunks.pop() + chunk
-            elif len(chunk) + len(normalized_chunks[-1]) <= target_chars:
+            elif len(normalized_chunks[-1]) + 1 + len(chunk) <= target_chars:
                 # add this chunk to the last one since they still under the limit allowed
                 chunk = normalized_chunks.pop() + ' ' + chunk
 
