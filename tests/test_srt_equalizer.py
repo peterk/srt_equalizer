@@ -131,6 +131,11 @@ def test_split_subtitle_punctuation_keeps_latin_quotes_with_punctuation(content,
         )
 
 
+@pytest.mark.parametrize("separator", ["\n", "\t", "   "])
+def test_halving_splits_at_whitespace_without_empty_fragments(separator):
+    assert split_at_half("one" + separator + "two", 3) == ["one", "two"]
+
+
 def test_split_subtitle_halving():
     """Test split subtitle."""
     sub = srt.Subtitle(
